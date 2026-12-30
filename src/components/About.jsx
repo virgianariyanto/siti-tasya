@@ -3,16 +3,11 @@ import { useContent } from '../context/useContent'
 
 export default function About() {
   const { about } = useContent()
-  const [avatarLoaded, setAvatarLoaded] = useState(false)
-  const [currentSrc, setCurrentSrc] = useState(about?.avatarUrl)
+  const [loadedSrc, setLoadedSrc] = useState(null)
 
-  // Only reset avatarLoaded if the URL actually changes from the previous one
-  if (about?.avatarUrl && about.avatarUrl !== currentSrc) {
-    setCurrentSrc(about.avatarUrl)
-    setAvatarLoaded(false)
-  }
-
-  const showSkeleton = !avatarLoaded || !about?.avatarUrl
+  const avatarUrl = about?.avatarUrl || ''
+  const avatarLoaded = Boolean(avatarUrl && loadedSrc === avatarUrl)
+  const showSkeleton = Boolean(avatarUrl) && !avatarLoaded
 
   return (
     <section className="py-32 relative overflow-hidden" id="about">
@@ -34,22 +29,22 @@ export default function About() {
                     </div>
                   )}
 
-                  {about?.avatarUrl && (
+                  {avatarUrl && (
                     <img
                       ref={(el) => {
-                        if (el && el.complete && el.naturalWidth > 0 && !avatarLoaded) {
-                          setAvatarLoaded(true)
+                        if (el && el.complete && el.naturalWidth > 0 && loadedSrc !== avatarUrl) {
+                          setLoadedSrc(avatarUrl)
                         }
                       }}
-                      className={`w-full aspect-square object-cover rounded-lg transition-all duration-500 ${
-                        avatarLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
+                      className={`w-full aspect-square object-cover rounded-lg transition-opacity duration-200 ${
+                        avatarLoaded ? 'opacity-100' : 'opacity-0'
                       }`}
-                      src={about.avatarUrl}
+                      src={avatarUrl}
                       alt={about.avatarAlt || 'Artist Avatar'}
                       loading="eager"
                       decoding="async"
-                      onLoad={() => setAvatarLoaded(true)}
-                      onError={() => setAvatarLoaded(true)}
+                      onLoad={() => setLoadedSrc(avatarUrl)}
+                      onError={() => setLoadedSrc(avatarUrl)}
                     />
                   )}
                 </div>

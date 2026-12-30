@@ -26,8 +26,15 @@ export function AuthProvider({ children }) {
     statusNotice: 'Menerima pesanan ilustrasi buku anak dan desain karakter komersial.',
   })
 
-  // Load initial data from PostgreSQL API
+  // Load admin-only data from PostgreSQL API only when authenticated
   useEffect(() => {
+    if (!user) {
+      setCommissions([])
+      setInquiries([])
+      return
+    }
+
+    let cancelled = false
     async function loadData() {
       try {
         const [commsData, inqsData, settingsData] = await Promise.all([
@@ -36,6 +43,7 @@ export function AuthProvider({ children }) {
           studioApi.getSettings().catch(() => null),
         ])
 
+        if (cancelled) return
         if (commsData) setCommissions(commsData)
         if (inqsData) setInquiries(inqsData)
         if (settingsData) setStudioSettings(settingsData)
@@ -45,7 +53,10 @@ export function AuthProvider({ children }) {
     }
 
     loadData()
-  }, [])
+    return () => {
+      cancelled = true
+    }
+  }, [user])
 
   // Sync session to localStorage
   useEffect(() => {

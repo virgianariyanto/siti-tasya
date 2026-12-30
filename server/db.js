@@ -16,10 +16,33 @@ export const pool = new Pool({
   connectionTimeoutMillis: 10000,
 })
 
+const REQUIRED_TABLES = [
+  'admin_users',
+  'site_content',
+  'services',
+  'gallery_items',
+  'testimonials',
+  'commissions',
+  'inquiries',
+  'studio_settings',
+]
+
 // Auto Migration & Seed Function
-export async function initDatabase() {
+export async function initDatabase({ force = false } = {}) {
   const client = await pool.connect()
   try {
+    // Fast path for serverless cold starts when all tables already exist
+    if (!force) {
+      const existing = await client.query(
+        `SELECT table_name FROM information_schema.tables
+         WHERE table_schema = 'public' AND table_name = ANY($1::text[]);`,
+        [REQUIRED_TABLES]
+      )
+      if (existing.rows.length === REQUIRED_TABLES.length) {
+        return true
+      }
+    }
+
     console.log('🔄 Menghubungkan ke PostgreSQL & menjalankan migrasi...')
 
     // 1. Admin Users Table

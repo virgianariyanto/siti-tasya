@@ -47,6 +47,75 @@ const ensureDb = async (req, res, next) => {
 // Attach ensureDb middleware to all routes
 app.use(ensureDb)
 
+// Disable HTTP/proxy caching on dynamic API responses so DB edits appear immediately
+app.use('/api', (req, res, next) => {
+  res.set({
+    'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+    Pragma: 'no-cache',
+    Expires: '0',
+    'Surrogate-Control': 'no-store',
+  })
+  next()
+})
+
+const mapServiceRow = (row) => ({
+  id: row.id,
+  icon: row.icon,
+  title: row.title,
+  description: row.description,
+  price: row.price,
+  iconColor: row.icon_color,
+  bgColor: row.bg_color,
+  hoverShadow: row.hover_shadow,
+  rotation: row.rotation,
+  offset: row.offset_class,
+})
+
+const mapGalleryRow = (row) => ({
+  id: row.id,
+  title: row.title,
+  categoryTag: row.category_tag,
+  categoryKey: row.category_key,
+  imgSrc: row.img_src,
+  alt: row.alt,
+  extraClasses: row.extra_classes || '',
+})
+
+const mapTestimonialRow = (row) => ({
+  id: row.id,
+  author: row.author,
+  role: row.role,
+  quote: row.quote,
+  bgColor: row.bg_color,
+  transform: row.transform,
+})
+
+// Single round-trip bootstrap endpoint for initial public page load
+app.get('/api/bootstrap', async (req, res) => {
+  try {
+    const [contentRes, servicesRes, galleryRes, testimonialsRes] = await Promise.all([
+      pool.query('SELECT section_key, content FROM site_content;'),
+      pool.query('SELECT * FROM services ORDER BY created_at ASC;'),
+      pool.query('SELECT * FROM gallery_items ORDER BY created_at DESC;'),
+      pool.query('SELECT * FROM testimonials ORDER BY created_at ASC;'),
+    ])
+
+    const content = {}
+    contentRes.rows.forEach((row) => {
+      content[row.section_key] = row.content
+    })
+
+    res.json({
+      content,
+      services: servicesRes.rows.map(mapServiceRow),
+      gallery: galleryRes.rows.map(mapGalleryRow),
+      testimonials: testimonialsRes.rows.map(mapTestimonialRow),
+    })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
 // Health Check with detailed diagnostic info
 app.get('/api/health', async (req, res) => {
   try {
@@ -71,7 +140,7 @@ app.get('/api/health', async (req, res) => {
 // Force Seed Endpoint (in case tables need re-verification)
 app.post('/api/seed', async (req, res) => {
   try {
-    await initDatabase()
+    await initDatabase({ force: true })
     res.json({ success: true, message: 'Database re-seeded successfully' })
   } catch (err) {
     res.status(500).json({ success: false, message: err.message })
@@ -198,19 +267,7 @@ app.put('/api/content/:section', async (req, res) => {
 app.get('/api/services', async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM services ORDER BY created_at ASC;')
-    const services = result.rows.map((row) => ({
-      id: row.id,
-      icon: row.icon,
-      title: row.title,
-      description: row.description,
-      price: row.price,
-      iconColor: row.icon_color,
-      bgColor: row.bg_color,
-      hoverShadow: row.hover_shadow,
-      rotation: row.rotation,
-      offset: row.offset_class,
-    }))
-    res.json(services)
+    res.json(result.rows.map(mapServiceRow))
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -272,16 +329,7 @@ app.delete('/api/services/:id', async (req, res) => {
 app.get('/api/gallery', async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM gallery_items ORDER BY created_at DESC;')
-    const items = result.rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      categoryTag: row.category_tag,
-      categoryKey: row.category_key,
-      imgSrc: row.img_src,
-      alt: row.alt,
-      extraClasses: row.extra_classes || '',
-    }))
-    res.json(items)
+    res.json(result.rows.map(mapGalleryRow))
   } catch (err) {
     res.status(500).json({ error: err.message })
   }
@@ -332,15 +380,7 @@ app.delete('/api/gallery/:id', async (req, res) => {
 app.get('/api/testimonials', async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM testimonials ORDER BY created_at ASC;')
-    const items = result.rows.map((row) => ({
-      id: row.id,
-      author: row.author,
-      role: row.role,
-      quote: row.quote,
-      bgColor: row.bg_color,
-      transform: row.transform,
-    }))
-    res.json(items)
+    res.json(result.rows.map(mapTestimonialRow))
   } catch (err) {
     res.status(500).json({ error: err.message })
   }

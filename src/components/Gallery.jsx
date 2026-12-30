@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react'
 import { useContent } from '../context/useContent'
 
 function GalleryItemCard({ item, onSelect }) {
-  const [imgLoaded, setImgLoaded] = useState(false)
+  const [loadedSrc, setLoadedSrc] = useState(null)
+  const imgSrc = item.imgSrc || ''
+  const imgLoaded = Boolean(imgSrc && loadedSrc === imgSrc)
 
   return (
     <div
@@ -12,7 +14,7 @@ function GalleryItemCard({ item, onSelect }) {
     >
       <div className="sketchbook-frame group-hover:-translate-y-2 group-hover:shadow-2xl transition-all duration-500 relative">
         <div className="relative w-full rounded-sm overflow-hidden bg-surface-container-high/30 min-h-[180px]">
-          {!imgLoaded && (
+          {imgSrc && !imgLoaded && (
             <div className="absolute inset-0 z-10 skeleton-shimmer flex flex-col items-center justify-center p-4">
               <span className="material-symbols-outlined text-outline/30 text-3xl animate-pulse mb-1">
                 photo_library
@@ -22,22 +24,24 @@ function GalleryItemCard({ item, onSelect }) {
               </span>
             </div>
           )}
-          <img
-            ref={(el) => {
-              if (el && el.complete && el.naturalWidth > 0 && !imgLoaded) {
-                setImgLoaded(true)
-              }
-            }}
-            className={`w-full rounded-sm object-cover transition-all duration-700 group-hover:scale-105 ${
-              imgLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
-            }`}
-            src={item.imgSrc}
-            alt={item.alt || item.title}
-            loading="lazy"
-            decoding="async"
-            onLoad={() => setImgLoaded(true)}
-            onError={() => setImgLoaded(true)}
-          />
+          {imgSrc && (
+            <img
+              ref={(el) => {
+                if (el && el.complete && el.naturalWidth > 0 && loadedSrc !== imgSrc) {
+                  setLoadedSrc(imgSrc)
+                }
+              }}
+              className={`w-full rounded-sm object-cover transition-all duration-300 group-hover:scale-105 ${
+                imgLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
+              }`}
+              src={imgSrc}
+              alt={item.alt || item.title}
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setLoadedSrc(imgSrc)}
+              onError={() => setLoadedSrc(imgSrc)}
+            />
+          )}
 
           {/* Hover Zoom Overlay Badge */}
           <div className="absolute inset-0 bg-primary/20 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center backdrop-blur-[2px]">

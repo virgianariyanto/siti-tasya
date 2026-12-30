@@ -3,16 +3,17 @@ import { useContent } from '../context/useContent'
 
 export default function Hero() {
   const { hero } = useContent()
-  const [imgLoaded, setImgLoaded] = useState(false)
-  const [currentSrc, setCurrentSrc] = useState(hero?.imageUrl)
+  const [loadedSrc, setLoadedSrc] = useState(null)
 
-  // Only reset imgLoaded if the URL actually changes from the previous one
-  if (hero?.imageUrl && hero.imageUrl !== currentSrc) {
-    setCurrentSrc(hero.imageUrl)
-    setImgLoaded(false)
+  const imageUrl = hero?.imageUrl || ''
+  const imgLoaded = Boolean(imageUrl && loadedSrc === imageUrl)
+  const showSkeleton = Boolean(imageUrl) && !imgLoaded
+
+  const handleImgRef = (el) => {
+    if (el && imageUrl && el.complete && el.naturalWidth > 0 && loadedSrc !== imageUrl) {
+      setLoadedSrc(imageUrl)
+    }
   }
-
-  const showSkeleton = !imgLoaded || !hero?.imageUrl
 
   return (
     <header className="relative pt-40 pb-20 md:pt-56 md:pb-36 px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto">
@@ -48,17 +49,18 @@ export default function Hero() {
                   </div>
                 )}
 
-                {hero?.imageUrl && (
+                {imageUrl && (
                   <img
-                    className={`w-full h-full object-cover rounded-sm transition-all duration-500 ${
-                      imgLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
+                    ref={handleImgRef}
+                    className={`w-full h-full object-cover rounded-sm transition-opacity duration-200 ${
+                      imgLoaded ? 'opacity-100' : 'opacity-0'
                     }`}
-                    src={hero.imageUrl}
+                    src={imageUrl}
                     alt={hero.imageAlt || 'Hero Illustration'}
                     loading="eager"
                     decoding="async"
-                    onLoad={() => setImgLoaded(true)}
-                    onError={() => setImgLoaded(true)}
+                    onLoad={() => setLoadedSrc(imageUrl)}
+                    onError={() => setLoadedSrc(imageUrl)}
                   />
                 )}
               </div>
@@ -134,22 +136,18 @@ export default function Hero() {
                 </div>
               )}
 
-              {hero?.imageUrl && (
+              {imageUrl && (
                 <img
-                  ref={(el) => {
-                    if (el && el.complete && el.naturalWidth > 0 && !imgLoaded) {
-                      setImgLoaded(true)
-                    }
-                  }}
-                  className={`w-full h-full object-cover rounded-sm transition-all duration-500 hover:scale-105 ${
-                    imgLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95'
+                  ref={handleImgRef}
+                  className={`w-full h-full object-cover rounded-sm transition-all duration-200 hover:scale-105 ${
+                    imgLoaded ? 'opacity-100' : 'opacity-0'
                   }`}
-                  src={hero.imageUrl}
+                  src={imageUrl}
                   alt={hero.imageAlt || 'Hero Illustration'}
                   loading="eager"
                   decoding="async"
-                  onLoad={() => setImgLoaded(true)}
-                  onError={() => setImgLoaded(true)}
+                  onLoad={() => setLoadedSrc(imageUrl)}
+                  onError={() => setLoadedSrc(imageUrl)}
                 />
               )}
             </div>

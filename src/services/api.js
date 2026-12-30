@@ -3,11 +3,12 @@ const API_BASE = '/api'
 async function request(endpoint, options = {}) {
   try {
     const res = await fetch(`${API_BASE}${endpoint}`, {
+      cache: 'no-store',
+      ...options,
       headers: {
         'Content-Type': 'application/json',
         ...options.headers,
       },
-      ...options,
     })
 
     let data
@@ -57,6 +58,8 @@ export const authApi = {
 
 // ==================== CONTENT API ====================
 export const contentApi = {
+  getBootstrap: () => request('/bootstrap'),
+
   getAll: () => request('/content'),
 
   updateSection: (section, data) =>

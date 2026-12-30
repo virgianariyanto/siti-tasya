@@ -86,110 +86,157 @@ const DEFAULT_CONTENT = {
   },
 }
 
-const CACHE_KEY = 'site_content_cache'
-
-function getInitialContent() {
-  if (typeof window === 'undefined') return DEFAULT_CONTENT
-  try {
-    const cached = localStorage.getItem(CACHE_KEY)
-    if (cached) {
-      const parsed = JSON.parse(cached)
-      return {
-        ...DEFAULT_CONTENT,
-        ...parsed,
-        hero: { ...DEFAULT_CONTENT.hero, ...(parsed.hero || {}) },
-        about: { ...DEFAULT_CONTENT.about, ...(parsed.about || {}) },
-        contact: { ...DEFAULT_CONTENT.contact, ...(parsed.contact || {}) },
-        footer: { ...DEFAULT_CONTENT.footer, ...(parsed.footer || {}) },
-        services: {
-          ...DEFAULT_CONTENT.services,
-          ...(parsed.services || {}),
-          items: Array.isArray(parsed.services?.items) ? parsed.services.items : DEFAULT_CONTENT.services.items,
-        },
-        gallery: {
-          ...DEFAULT_CONTENT.gallery,
-          ...(parsed.gallery || {}),
-          items: Array.isArray(parsed.gallery?.items) ? parsed.gallery.items : DEFAULT_CONTENT.gallery.items,
-        },
-        testimonials: {
-          ...DEFAULT_CONTENT.testimonials,
-          ...(parsed.testimonials || {}),
-          items: Array.isArray(parsed.testimonials?.items) ? parsed.testimonials.items : DEFAULT_CONTENT.testimonials.items,
-        },
-      }
-    }
-  } catch (e) {
-    console.warn('Gagal membaca cache konten:', e)
-  }
-  return DEFAULT_CONTENT
+const EMPTY_CONTENT = {
+  hero: {
+    statusBadge: '',
+    titleName: '',
+    titleRole: '',
+    titleCity: '',
+    titleCountry: '',
+    subtitle: '',
+    btn1Text: '',
+    btn1Link: '#work',
+    btn2Text: '',
+    btn2Link: '#contact',
+    stat1Value: '',
+    stat1Label: '',
+    stat2Value: '',
+    stat2Label: '',
+    imageUrl: '',
+    imageAlt: '',
+  },
+  about: {
+    headlinePart1: '',
+    headlinePart2: '',
+    headlinePart3: '',
+    headlinePart4: '',
+    paragraph1: '',
+    paragraph2: '',
+    avatarUrl: '',
+    avatarAlt: '',
+    toolboxLabel: '',
+    toolboxIcons: [],
+  },
+  services: {
+    sectionTitle: DEFAULT_CONTENT.services.sectionTitle,
+    sectionSubtitle: DEFAULT_CONTENT.services.sectionSubtitle,
+    items: [],
+  },
+  gallery: {
+    sectionTitle: DEFAULT_CONTENT.gallery.sectionTitle,
+    sectionSubtitle: DEFAULT_CONTENT.gallery.sectionSubtitle,
+    categories: DEFAULT_CONTENT.gallery.categories,
+    items: [],
+  },
+  testimonials: {
+    sectionTitle: DEFAULT_CONTENT.testimonials.sectionTitle,
+    items: [],
+  },
+  contact: {
+    sectionTitle: '',
+    sectionSubtitle: '',
+    email: '',
+    location: '',
+    socialLinks: [],
+  },
+  footer: {
+    brandName: '',
+    copyright: '',
+    craftBadge: '',
+    footerLinks: [],
+  },
 }
 
-function saveCache(data) {
+const CACHE_KEY = 'site_content_cache'
+
+function clearLegacyCache() {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(data))
-  } catch (e) {
-    // Abaikan jika storage penuh atau private mode
+    localStorage.removeItem(CACHE_KEY)
+  } catch {
+    // Abaikan jika storage tidak tersedia
   }
+}
+
+function preloadImage(src, timeoutMs = 1500) {
+  if (!src || typeof window === 'undefined') return Promise.resolve()
+  return new Promise((resolve) => {
+    const img = new Image()
+    let settled = false
+    const done = () => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(done, timeoutMs)
+    img.onload = done
+    img.onerror = done
+    img.src = src
+    if (img.complete) done()
+  })
 }
 
 export function ContentProvider({ children }) {
-  const [content, setContent] = useState(getInitialContent)
+  const [content, setContent] = useState(EMPTY_CONTENT)
   const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
 
-  // Fetch all dynamic content from PostgreSQL on mount
-  useEffect(() => {
-    async function loadContent() {
-      try {
-        const [siteData, srvs, gals, tests] = await Promise.all([
-          contentApi.getAll().catch(() => null),
-          servicesApi.getAll().catch(() => null),
-          galleryApi.getAll().catch(() => null),
-          testimonialsApi.getAll().catch(() => null),
-        ])
+  const loadContent = async () => {
+    try {
+      const data = await contentApi.getBootstrap()
+      const siteData = data?.content || {}
 
-        setContent((prev) => {
-          const updated = {
-            ...prev,
-            hero: (siteData && siteData.hero) ? siteData.hero : prev.hero,
-            about: (siteData && siteData.about) ? siteData.about : prev.about,
-            contact: (siteData && siteData.contact) ? siteData.contact : prev.contact,
-            footer: (siteData && siteData.footer) ? siteData.footer : prev.footer,
-            services: {
-              ...prev.services,
-              items: Array.isArray(srvs) && srvs.length > 0 ? srvs : prev.services.items,
-            },
-            gallery: {
-              ...prev.gallery,
-              items: Array.isArray(gals) && gals.length > 0 ? gals : prev.gallery.items,
-            },
-            testimonials: {
-              ...prev.testimonials,
-              items: Array.isArray(tests) && tests.length > 0 ? tests : prev.testimonials.items,
-            },
-          }
-          saveCache(updated)
-          return updated
-        })
-      } catch (err) {
-        console.error('Gagal mengambil konten dari PostgreSQL:', err)
-      } finally {
-        setIsLoading(false)
+      const nextContent = {
+        hero: siteData.hero ?? DEFAULT_CONTENT.hero,
+        about: siteData.about ?? DEFAULT_CONTENT.about,
+        contact: siteData.contact ?? DEFAULT_CONTENT.contact,
+        footer: siteData.footer ?? DEFAULT_CONTENT.footer,
+        services: {
+          ...DEFAULT_CONTENT.services,
+          ...(siteData.services || {}),
+          items: Array.isArray(data?.services) ? data.services : [],
+        },
+        gallery: {
+          ...DEFAULT_CONTENT.gallery,
+          ...(siteData.gallery || {}),
+          items: Array.isArray(data?.gallery) ? data.gallery : [],
+        },
+        testimonials: {
+          ...DEFAULT_CONTENT.testimonials,
+          ...(siteData.testimonials || {}),
+          items: Array.isArray(data?.testimonials) ? data.testimonials : [],
+        },
       }
-    }
 
+      // Preload above-the-fold images so they appear immediately with text
+      await Promise.all([
+        preloadImage(nextContent.hero?.imageUrl),
+        preloadImage(nextContent.about?.avatarUrl),
+      ])
+
+      setContent(nextContent)
+      setLoadError(null)
+    } catch (err) {
+      console.error('Gagal mengambil konten dari PostgreSQL:', err)
+      setLoadError(err.message || 'Gagal memuat konten terbaru dari database.')
+      setContent((prev) => (prev === EMPTY_CONTENT ? DEFAULT_CONTENT : prev))
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  // Always fetch fresh content from PostgreSQL on initial mount (no stale localStorage cache)
+  useEffect(() => {
+    clearLegacyCache()
     loadContent()
   }, [])
 
   // Section updaters
   const updateHero = async (newHeroData) => {
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        hero: { ...prev.hero, ...newHeroData },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      hero: { ...prev.hero, ...newHeroData },
+    }))
     try {
       await contentApi.updateSection('hero', newHeroData)
     } catch (err) {
@@ -198,14 +245,10 @@ export function ContentProvider({ children }) {
   }
 
   const updateAbout = async (newAboutData) => {
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        about: { ...prev.about, ...newAboutData },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      about: { ...prev.about, ...newAboutData },
+    }))
     try {
       await contentApi.updateSection('about', newAboutData)
     } catch (err) {
@@ -218,80 +261,64 @@ export function ContentProvider({ children }) {
     const tempId = newService.id || `srv-${Date.now()}`
     const itemWithId = { ...newService, id: tempId }
 
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        services: {
-          ...prev.services,
-          items: [...prev.services.items, itemWithId],
-        },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      services: {
+        ...prev.services,
+        items: [...prev.services.items, itemWithId],
+      },
+    }))
 
     try {
       const created = await servicesApi.create(newService)
       if (created && created.id) {
-        setContent((prev) => {
-          const updated = {
-            ...prev,
-            services: {
-              ...prev.services,
-              items: prev.services.items.map((item) =>
-                item.id === tempId ? { ...item, ...created } : item
-              ),
-            },
-          }
-          saveCache(updated)
-          return updated
-        })
+        setContent((prev) => ({
+          ...prev,
+          services: {
+            ...prev.services,
+            items: prev.services.items.map((item) =>
+              item.id === tempId ? { ...item, ...created } : item
+            ),
+          },
+        }))
         return created
       }
       return itemWithId
     } catch (err) {
-      console.warn('Layanan disimpan di cache lokal (PostgreSQL API tidak merespons):', err)
+      console.warn('Layanan gagal disimpan ke PostgreSQL:', err)
       return itemWithId
     }
   }
 
   const updateService = async (id, updatedService) => {
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        services: {
-          ...prev.services,
-          items: prev.services.items.map((item) =>
-            String(item.id) === String(id) ? { ...item, ...updatedService } : item
-          ),
-        },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      services: {
+        ...prev.services,
+        items: prev.services.items.map((item) =>
+          String(item.id) === String(id) ? { ...item, ...updatedService } : item
+        ),
+      },
+    }))
     try {
       await servicesApi.update(id, updatedService)
     } catch (err) {
-      console.warn('Pembaruan layanan disimpan di cache lokal (PostgreSQL API tidak merespons):', err)
+      console.warn('Pembaruan layanan gagal disimpan ke PostgreSQL:', err)
     }
   }
 
   const deleteService = async (id) => {
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        services: {
-          ...prev.services,
-          items: prev.services.items.filter((item) => String(item.id) !== String(id)),
-        },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      services: {
+        ...prev.services,
+        items: prev.services.items.filter((item) => String(item.id) !== String(id)),
+      },
+    }))
     try {
       await servicesApi.delete(id)
     } catch (err) {
-      console.warn('Penghapusan layanan disimpan di cache lokal (PostgreSQL API tidak merespons):', err)
+      console.warn('Penghapusan layanan gagal di PostgreSQL:', err)
     }
   }
 
@@ -300,80 +327,64 @@ export function ContentProvider({ children }) {
     const tempId = newItem.id || `gal-${Date.now()}`
     const itemWithId = { ...newItem, id: tempId }
 
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        gallery: {
-          ...prev.gallery,
-          items: [itemWithId, ...prev.gallery.items],
-        },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      gallery: {
+        ...prev.gallery,
+        items: [itemWithId, ...prev.gallery.items],
+      },
+    }))
 
     try {
       const created = await galleryApi.create(newItem)
       if (created && created.id) {
-        setContent((prev) => {
-          const updated = {
-            ...prev,
-            gallery: {
-              ...prev.gallery,
-              items: prev.gallery.items.map((item) =>
-                item.id === tempId ? { ...item, ...created } : item
-              ),
-            },
-          }
-          saveCache(updated)
-          return updated
-        })
+        setContent((prev) => ({
+          ...prev,
+          gallery: {
+            ...prev.gallery,
+            items: prev.gallery.items.map((item) =>
+              item.id === tempId ? { ...item, ...created } : item
+            ),
+          },
+        }))
         return created
       }
       return itemWithId
     } catch (err) {
-      console.warn('Karya disimpan di cache lokal (PostgreSQL API tidak merespons):', err)
+      console.warn('Karya gagal disimpan ke PostgreSQL:', err)
       return itemWithId
     }
   }
 
   const updateGalleryItem = async (id, updatedItem) => {
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        gallery: {
-          ...prev.gallery,
-          items: prev.gallery.items.map((item) =>
-            String(item.id) === String(id) ? { ...item, ...updatedItem } : item
-          ),
-        },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      gallery: {
+        ...prev.gallery,
+        items: prev.gallery.items.map((item) =>
+          String(item.id) === String(id) ? { ...item, ...updatedItem } : item
+        ),
+      },
+    }))
     try {
       await galleryApi.update(id, updatedItem)
     } catch (err) {
-      console.warn('Pembaruan karya disimpan di cache lokal (PostgreSQL API tidak merespons):', err)
+      console.warn('Pembaruan karya gagal disimpan ke PostgreSQL:', err)
     }
   }
 
   const deleteGalleryItem = async (id) => {
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        gallery: {
-          ...prev.gallery,
-          items: prev.gallery.items.filter((item) => String(item.id) !== String(id)),
-        },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      gallery: {
+        ...prev.gallery,
+        items: prev.gallery.items.filter((item) => String(item.id) !== String(id)),
+      },
+    }))
     try {
       await galleryApi.delete(id)
     } catch (err) {
-      console.warn('Penghapusan karya disimpan di cache lokal (PostgreSQL API tidak merespons):', err)
+      console.warn('Penghapusan karya gagal di PostgreSQL:', err)
     }
   }
 
@@ -382,93 +393,73 @@ export function ContentProvider({ children }) {
     const tempId = newItem.id || `test-${Date.now()}`
     const itemWithId = { ...newItem, id: tempId }
 
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        testimonials: {
-          ...prev.testimonials,
-          items: [...prev.testimonials.items, itemWithId],
-        },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      testimonials: {
+        ...prev.testimonials,
+        items: [...prev.testimonials.items, itemWithId],
+      },
+    }))
 
     try {
       const created = await testimonialsApi.create(newItem)
       if (created && created.id) {
-        setContent((prev) => {
-          const updated = {
-            ...prev,
-            testimonials: {
-              ...prev.testimonials,
-              items: prev.testimonials.items.map((item) =>
-                item.id === tempId ? { ...item, ...created } : item
-              ),
-            },
-          }
-          saveCache(updated)
-          return updated
-        })
+        setContent((prev) => ({
+          ...prev,
+          testimonials: {
+            ...prev.testimonials,
+            items: prev.testimonials.items.map((item) =>
+              item.id === tempId ? { ...item, ...created } : item
+            ),
+          },
+        }))
         return created
       }
       return itemWithId
     } catch (err) {
-      console.warn('Testimoni disimpan di cache lokal (PostgreSQL API tidak merespons):', err)
+      console.warn('Testimoni gagal disimpan ke PostgreSQL:', err)
       return itemWithId
     }
   }
 
   const updateTestimonial = async (id, updatedItem) => {
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        testimonials: {
-          ...prev.testimonials,
-          items: prev.testimonials.items.map((item) =>
-            String(item.id) === String(id) ? { ...item, ...updatedItem } : item
-          ),
-        },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      testimonials: {
+        ...prev.testimonials,
+        items: prev.testimonials.items.map((item) =>
+          String(item.id) === String(id) ? { ...item, ...updatedItem } : item
+        ),
+      },
+    }))
     try {
       await testimonialsApi.update(id, updatedItem)
     } catch (err) {
-      console.warn('Pembaruan testimoni disimpan di cache lokal (PostgreSQL API tidak merespons):', err)
+      console.warn('Pembaruan testimoni gagal disimpan ke PostgreSQL:', err)
     }
   }
 
   const deleteTestimonial = async (id) => {
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        testimonials: {
-          ...prev.testimonials,
-          items: prev.testimonials.items.filter((item) => String(item.id) !== String(id)),
-        },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      testimonials: {
+        ...prev.testimonials,
+        items: prev.testimonials.items.filter((item) => String(item.id) !== String(id)),
+      },
+    }))
     try {
       await testimonialsApi.delete(id)
     } catch (err) {
-      console.warn('Penghapusan testimoni disimpan di cache lokal (PostgreSQL API tidak merespons):', err)
+      console.warn('Penghapusan testimoni gagal di PostgreSQL:', err)
     }
   }
 
   // Contact & Footer
   const updateContact = async (newContactData) => {
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        contact: { ...prev.contact, ...newContactData },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      contact: { ...prev.contact, ...newContactData },
+    }))
     try {
       await contentApi.updateSection('contact', newContactData)
     } catch (err) {
@@ -477,14 +468,10 @@ export function ContentProvider({ children }) {
   }
 
   const updateFooter = async (newFooterData) => {
-    setContent((prev) => {
-      const updated = {
-        ...prev,
-        footer: { ...prev.footer, ...newFooterData },
-      }
-      saveCache(updated)
-      return updated
-    })
+    setContent((prev) => ({
+      ...prev,
+      footer: { ...prev.footer, ...newFooterData },
+    }))
     try {
       await contentApi.updateSection('footer', newFooterData)
     } catch (err) {
@@ -494,9 +481,7 @@ export function ContentProvider({ children }) {
 
   // Reset to default
   const resetToDefaultContent = () => {
-    try {
-      localStorage.removeItem(CACHE_KEY)
-    } catch (e) {}
+    clearLegacyCache()
     setContent(DEFAULT_CONTENT)
   }
 
@@ -504,6 +489,8 @@ export function ContentProvider({ children }) {
     <ContentContext.Provider
       value={{
         isLoading,
+        loadError,
+        refreshContent: loadContent,
         content,
         hero: content.hero,
         about: content.about,
